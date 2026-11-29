@@ -1,8 +1,10 @@
 import os
 import uvicorn
-from fastapi import FastAPI
-from pydantic import BaseModel
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
 from dotenv import load_dotenv
+from typing import List, Optional
 
 # --- Core RAG Imports ---
 try:
@@ -32,11 +34,41 @@ llm = ChatGoogleGenerativeAI(model="gemini-2.0-flash", google_api_key=google_api
 app = FastAPI(
     title="NITAverse - Campus Virtual Assistant API",
     description="FastAPI backend for NIT Agartala RAG pipeline powered by Google Gemini.",
+    version="1.0.0"
 )
 
-# Pydantic model for the incoming JSON request
+# Enable CORS for frontend integration
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Pydantic models for request & response
 class Query(BaseModel):
-    user_query: str
+    user_query: str = Field(..., description="User query about NIT Agartala")
+
+class ChatResponse(BaseModel):
+    response: str
+    sources: List[str] = Field(default_factory=list, description="Retrieved source notice URLs")
+
+@app.get("/")
+def read_root():
+    return {
+        "service": "NITAverse Campus Assistant API",
+        "status": "running",
+        "docs": "/docs"
+    }
+
+@app.get("/health")
+def health_check():
+    return {
+        "status": "healthy",
+        "vector_store": COLLECTION_NAME,
+        "llm_ready": bool(llm)
+    }
 
 # --- 2. Setup the rest of the RAG pipeline (Embeddings and VectorDB) ---
 # Use the same embedding model used during data processing
@@ -65,18 +97,22 @@ Question: {question}
 prompt_template = ChatPromptTemplate.from_template(PROMPT_TEMPLATE)
 
 
-@app.post("/chat")
+@app.post("/chat", response_model=ChatResponse)
 def get_chatbot_response(query: Query):
     """
-    Receives a user query and returns a response from the RAG pipeline.
+    Receives a user query and returns a response from the RAG pipeline with source attribution.
     """
     if not llm:
-        return {"response": "Google Gemini API key is missing. Please set GOOGLE_API_KEY in your .env file."}
-    # 1. Retrieve the top 4 most relevant documents from the vector database.
+        return ChatResponse(
+            response="Google Gemini API key is missing. Please set GOOGLE_API_KEY in your .env file.",
+            sources=[]
+        )
+    # 1. Retrieve the top 5 most relevant documents from the vector database.
     retrieved_docs = vector_db.similarity_search(query.user_query, k=5)
     
     # 2. Extract the text content from the retrieved documents to form the context.
     context_text = "\n\n---\n\n".join([doc.page_content for doc in retrieved_docs])
+    sources = list(set([doc.metadata.get("source", "") for doc in retrieved_docs if doc.metadata.get("source")]))
 
     # ADD THESE LINES FOR DEBUGGING
     print("\n" + "="*50)
@@ -93,8 +129,8 @@ def get_chatbot_response(query: Query):
         "question": query.user_query
     })
     
-    # Return the LLM's final response
-    return {"response": final_response}
+    # Return the LLM's final response with source links
+    return ChatResponse(response=final_response, sources=sources)
 
 
 # To run the API, navigate to the 'backend' directory in your terminal and run:
