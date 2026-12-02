@@ -173,7 +173,7 @@ Interactive API documentation will be available at `http://localhost:8000/docs`.
 - [x] **Day 10**: Context-grounded Gemini 2.0 Flash RAG chain
 - [x] **Day 11**: FastAPI backend service implementation
 - [x] **Day 12**: Streamlit web interface with custom NITA branding
-- [ ] **Day 13**: Fallback handling & query response caching
+- [x] **Day 13**: Fallback handling & query response caching
 - [ ] **Day 14**: End-to-end integration, demo, and deployment
 
 ---

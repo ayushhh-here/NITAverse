@@ -86,9 +86,12 @@ vector_db = Chroma(
     collection_name=COLLECTION_NAME
 )
 
-# --- 3. Define the Prompt Template ---
+# --- 3. Define the Prompt Template & Query Cache ---
 PROMPT_TEMPLATE = """
-Answer the question based only on the following context:
+You are NITAverse, the official AI virtual assistant for NIT Agartala.
+Answer the question strictly based on the following context.
+If the context does not contain the answer, clearly reply: "I could not find relevant information in the official NIT Agartala records."
+
 {context}
 
 ---
@@ -96,41 +99,62 @@ Question: {question}
 """
 prompt_template = ChatPromptTemplate.from_template(PROMPT_TEMPLATE)
 
+# Simple in-memory LRU-style cache for repeated campus queries
+RESPONSE_CACHE: dict[str, ChatResponse] = {}
+MAX_CACHE_SIZE = 128
+
 
 @app.post("/chat", response_model=ChatResponse)
 def get_chatbot_response(query: Query):
     """
-    Receives a user query and returns a response from the RAG pipeline with source attribution.
+    Receives a user query and returns a cached or freshly generated response from the RAG pipeline.
     """
+    cleaned_query = query.user_query.strip()
+    if not cleaned_query:
+        raise HTTPException(status_code=400, detail="Query cannot be empty.")
+
     if not llm:
         return ChatResponse(
             response="Google Gemini API key is missing. Please set GOOGLE_API_KEY in your .env file.",
             sources=[]
         )
-    # 1. Retrieve the top 5 most relevant documents from the vector database.
-    retrieved_docs = vector_db.similarity_search(query.user_query, k=5)
-    
-    # 2. Extract the text content from the retrieved documents to form the context.
-    context_text = "\n\n---\n\n".join([doc.page_content for doc in retrieved_docs])
-    sources = list(set([doc.metadata.get("source", "") for doc in retrieved_docs if doc.metadata.get("source")]))
 
-    # ADD THESE LINES FOR DEBUGGING
-    print("\n" + "="*50)
-    print("--- CONTEXT SENT TO LLM ---")
-    print(context_text)
-    print("="*50 + "\n")
+    cache_key = cleaned_query.lower()
+    if cache_key in RESPONSE_CACHE:
+        return RESPONSE_CACHE[cache_key]
 
-    # 3. Create the RAG chain using LangChain Expression Language (LCEL)
-    rag_chain = prompt_template | llm | StrOutputParser()
+    try:
+        # 1. Retrieve the top 5 most relevant documents from the vector database.
+        retrieved_docs = vector_db.similarity_search(cleaned_query, k=5)
 
-    # 4. Invoke the chain with the user's query and the retrieved context
-    final_response = rag_chain.invoke({
-        "context": context_text,
-        "question": query.user_query
-    })
-    
-    # Return the LLM's final response with source links
-    return ChatResponse(response=final_response, sources=sources)
+        if not retrieved_docs:
+            return ChatResponse(
+                response="I could not find any matching records or notices in the NIT Agartala knowledge base for your query.",
+                sources=[]
+            )
+
+        # 2. Extract the text content from the retrieved documents to form the context.
+        context_text = "\n\n---\n\n".join([doc.page_content for doc in retrieved_docs])
+        sources = list(set([doc.metadata.get("source", "") for doc in retrieved_docs if doc.metadata.get("source")]))
+
+        # 3. Create the RAG chain using LangChain Expression Language (LCEL)
+        rag_chain = prompt_template | llm | StrOutputParser()
+
+        # 4. Invoke the chain with the user's query and the retrieved context
+        final_response = rag_chain.invoke({
+            "context": context_text,
+            "question": cleaned_query
+        })
+
+        result = ChatResponse(response=final_response, sources=sources)
+
+        if len(RESPONSE_CACHE) >= MAX_CACHE_SIZE:
+            RESPONSE_CACHE.pop(next(iter(RESPONSE_CACHE)))
+        RESPONSE_CACHE[cache_key] = result
+
+        return result
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"RAG pipeline error: {str(e)}")
 
 
 # To run the API, navigate to the 'backend' directory in your terminal and run:
