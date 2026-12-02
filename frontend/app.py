@@ -109,8 +109,19 @@ def init_vectorstore():
     """Initializes the vector store. This is cached to run only once."""
     json_data = load_json_files(JSON_DIR)
     if not json_data:
-        st.stop() # Stop execution if no data is loaded
+        st.warning("Knowledge base data not found locally. Please verify your data directory.")
+        st.stop()
     return process_json_data_with_embeddings(json_data, COLLECTION_NAME)
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def get_cached_response(normalized_query: str, _vstore) -> str:
+    """Cache responses for repeated campus queries to reduce API latency."""
+    return query_json_vstore_with_gemini(
+        query=normalized_query,
+        google_api_key=GOOGLE_API_KEY,
+        vstore_json=_vstore,
+    )
 
 
 # ---- NITA Themed UI ---- #
@@ -246,16 +257,17 @@ if prompt := st.chat_input("Ask about departments, faculty, or facilities..."):
     with st.chat_message("assistant"):
         with st.spinner("Searching for information..."):
             try:
-                # Core logic function call (unchanged)
-                response = query_json_vstore_with_gemini(
-                    query=prompt,
-                    google_api_key=GOOGLE_API_KEY,
-                    vstore_json=vstore_json_embeddings,
-                )
+                if not GOOGLE_API_KEY:
+                    response = "API key not configured. Please set GOOGLE_API_KEY in your .env file."
+                else:
+                    response = get_cached_response(
+                        normalized_query=prompt.strip(),
+                        _vstore=vstore_json_embeddings,
+                    )
                 st.markdown(response)
                 # Add assistant response to state
                 st.session_state.messages.append({"role": "assistant", "content": response})
             except Exception as e:
-                error_message = f"❌ Apologies, an error occurred: {e}"
+                error_message = f"❌ Apologies, an error occurred while retrieving an answer: {e}"
                 st.error(error_message)
                 st.session_state.messages.append({"role": "assistant", "content": error_message})
