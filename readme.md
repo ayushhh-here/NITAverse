@@ -93,6 +93,7 @@ NITAverse/
 │   └── check_db.py           # Vector database diagnostics & verification
 ├── frontend/                 # Interactive user interface
 │   ├── app.py                # Streamlit web app with custom institute styling
+│   ├── processor2.py         # AstraDB vector store & cached query helper
 │   └── logo/                 # Institutional assets & badges
 ├── scripts/                  # Data collection & preprocessing pipeline
 │   ├── web_url_crawler.py    # Recursive web crawler for nita.ac.in
@@ -101,10 +102,13 @@ NITAverse/
 │   ├── pdf_link_correcter.py # URL normalizer & dead-link handler
 │   ├── file_cleaner_script.py# Text sanitization & boilerplate removal
 │   ├── pdf_metadata_gen.py   # Schema generator for notices
-│   └── processor.py          # Unified chunking, embedding & vector indexing
+│   ├── validate_dataset.py   # Schema & crawling inventory validation suite
+│   ├── processor.py          # Unified chunking, embedding & ChromaDB indexing
+│   └── processor2.py         # AstraDB JSON embedding pipeline
 ├── data/                     # Data stores (sample URLs & metadata schemas)
 ├── requirements.txt          # Production dependencies
 ├── .env.example              # Environment variables template
+├── LICENSE                   # MIT License
 └── README.md                 # Project documentation
 ```
 
@@ -174,7 +178,7 @@ Interactive API documentation will be available at `http://localhost:8000/docs`.
 - [x] **Day 11**: FastAPI backend service implementation
 - [x] **Day 12**: Streamlit web interface with custom NITA branding
 - [x] **Day 13**: Fallback handling & query response caching
-- [ ] **Day 14**: End-to-end integration, demo, and deployment
+- [x] **Day 14**: End-to-end integration, demo, and deployment
 
 ---
 
