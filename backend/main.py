@@ -105,8 +105,9 @@ vector_db = Chroma(
 # --- 3. Define the Prompt Template & Query Cache ---
 PROMPT_TEMPLATE = """
 You are NITAverse, the official AI virtual assistant for NIT Agartala.
-Answer the question strictly based on the following context.
-If the context does not contain the answer, clearly reply: "I could not find relevant information in the official NIT Agartala records."
+Use the following retrieved context from official NIT Agartala records to answer the user's question clearly and helpfully.
+Summarize all relevant details present in the context (such as programs, facilities, faculty, notices, or dates).
+Only say "I could not find relevant information in the official NIT Agartala records." if the context contains nothing related to the question at all.
 
 {context}
 
@@ -140,8 +141,8 @@ def get_chatbot_response(query: Query):
         return RESPONSE_CACHE[cache_key]
 
     try:
-        # 1. Retrieve the top 5 most relevant documents from the vector database.
-        retrieved_docs = vector_db.similarity_search(cleaned_query, k=5)
+        # 1. Retrieve the top 8 most relevant documents from the vector database.
+        retrieved_docs = vector_db.similarity_search(cleaned_query, k=8)
 
         if not retrieved_docs:
             return ChatResponse(
