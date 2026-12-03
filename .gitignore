@@ -34,6 +34,7 @@ data/processed/pdfs/cleaned_pdf_texts/
 data/processed/pdfs/pdf_json/
 data/processed/webpages/txt/
 data/processed/webpages/json/
+data/processed/unified_data.json
 *.pdf
 
 # ==========================================

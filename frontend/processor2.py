@@ -63,7 +63,7 @@ def query_json_vstore_with_gemini(query: str, vstore_json: AstraDBVectorStore, g
         """
     )
 
-    llm = ChatGoogleGenerativeAI(model="gemini-2.0-flash", google_api_key=google_api_key)
+    llm = ChatGoogleGenerativeAI(model="gemini-3.8-flash", google_api_key=google_api_key)
 
     def format_docs(docs):
         if not docs:

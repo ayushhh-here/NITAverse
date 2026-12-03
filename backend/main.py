@@ -28,7 +28,7 @@ load_dotenv()
 google_api_key = os.getenv("GOOGLE_API_KEY")
 
 # Use a fast and efficient model from the Gemini family
-llm = ChatGoogleGenerativeAI(model="gemini-2.0-flash", google_api_key=google_api_key) if google_api_key else None
+llm = ChatGoogleGenerativeAI(model="gemini-3.8-flash", google_api_key=google_api_key) if google_api_key else None
 
 # Define the FastAPI application
 app = FastAPI(
@@ -76,7 +76,7 @@ embedding_model = HuggingFaceEmbeddings(model_name="all-MiniLM-L6-v2")
 # embedding_model = GoogleGenerativeAIEmbeddings(model="models/gemini-embedding-001")
 
 # Set up ChromaDB client to connect to your existing collection
-PERSIST_DIRECTORY = "./vector_db"
+PERSIST_DIRECTORY = os.path.join(os.path.dirname(__file__), "vector_db")
 COLLECTION_NAME = "college_docs"
 
 # Connect to the persisted ChromaDB collection

@@ -1,6 +1,6 @@
 import json
 import os
-from langchain_community.document_loaders import DirectoryLoader
+from langchain_community.document_loaders import DirectoryLoader, TextLoader
 from langchain_core.documents import Document
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_community.embeddings import HuggingFaceEmbeddings
@@ -26,7 +26,13 @@ def load_and_unify_data():
 
     # 1. Load from .txt files
     print(f"Loading text files from: {WEB_TEXT_DIR}")
-    loader = DirectoryLoader(WEB_TEXT_DIR, glob="**/*.txt", show_progress=True)
+    loader = DirectoryLoader(
+        WEB_TEXT_DIR,
+        glob="**/*.txt",
+        loader_cls=TextLoader,
+        loader_kwargs={"encoding": "utf-8", "autodetect_encoding": True},
+        show_progress=True,
+    )
     web_docs = loader.load()
     print(f"Loaded {len(web_docs)} documents from webpages.")
 
