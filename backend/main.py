@@ -34,9 +34,14 @@ MODEL_CANDIDATES = [
     "gemini-3.8-flash",
 ]
 
-# Initialize primary and fallback Gemini models
+# Initialize primary and fallback Gemini models with fast fail-over
 llm_candidates = [
-    ChatGoogleGenerativeAI(model=model_name, google_api_key=google_api_key)
+    ChatGoogleGenerativeAI(
+        model=model_name,
+        google_api_key=google_api_key,
+        max_retries=1,
+        timeout=20,
+    )
     for model_name in MODEL_CANDIDATES
 ] if google_api_key else []
 llm = llm_candidates[0] if llm_candidates else None

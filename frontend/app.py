@@ -89,7 +89,7 @@ def query_backend(normalized_query: str) -> tuple[str, list[str]]:
     resp = requests.post(
         f"{BACKEND_URL}/chat",
         json={"user_query": normalized_query},
-        timeout=60,
+        timeout=90,
     )
     resp.raise_for_status()
     data = resp.json()
