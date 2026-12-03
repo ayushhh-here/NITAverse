@@ -27,8 +27,19 @@ load_dotenv()
 # --- 1. Initialize the Google Gemini LLM ---
 google_api_key = os.getenv("GOOGLE_API_KEY")
 
-# Use a fast and efficient model from the Gemini family
-llm = ChatGoogleGenerativeAI(model="gemini-3.8-flash", google_api_key=google_api_key) if google_api_key else None
+MODEL_CANDIDATES = [
+    "gemini-3.6-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-3.7-flash",
+    "gemini-3.8-flash",
+]
+
+# Initialize primary and fallback Gemini models
+llm_candidates = [
+    ChatGoogleGenerativeAI(model=model_name, google_api_key=google_api_key)
+    for model_name in MODEL_CANDIDATES
+] if google_api_key else []
+llm = llm_candidates[0] if llm_candidates else None
 
 # Define the FastAPI application
 app = FastAPI(
@@ -137,14 +148,23 @@ def get_chatbot_response(query: Query):
         context_text = "\n\n---\n\n".join([doc.page_content for doc in retrieved_docs])
         sources = list(set([doc.metadata.get("source", "") for doc in retrieved_docs if doc.metadata.get("source")]))
 
-        # 3. Create the RAG chain using LangChain Expression Language (LCEL)
-        rag_chain = prompt_template | llm | StrOutputParser()
+        # 3. Invoke the RAG chain with automatic model fallback on transient quota/demand errors
+        final_response = None
+        last_error = None
+        for candidate_llm in llm_candidates:
+            try:
+                rag_chain = prompt_template | candidate_llm | StrOutputParser()
+                final_response = rag_chain.invoke({
+                    "context": context_text,
+                    "question": cleaned_query
+                })
+                break
+            except Exception as model_err:
+                last_error = model_err
+                continue
 
-        # 4. Invoke the chain with the user's query and the retrieved context
-        final_response = rag_chain.invoke({
-            "context": context_text,
-            "question": cleaned_query
-        })
+        if final_response is None:
+            raise last_error or RuntimeError("All Gemini model candidates failed.")
 
         result = ChatResponse(response=final_response, sources=sources)
 

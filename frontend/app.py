@@ -71,57 +71,29 @@
 
 
 import streamlit as st
-import json
 import os
+import requests
 from PIL import Image
 from dotenv import load_dotenv
-from processor2 import process_json_data_with_embeddings, query_json_vstore_with_gemini
 
-# --- Core Logic & Setup (Unchanged) ---
+# --- Core Logic & Setup ---
 load_dotenv()
 
 # ---- Config ---- #
-JSON_DIR = "data/processed/webpages/json"
-COLLECTION_NAME = "department_json_embeddings"
-GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")
-
-# ---- Helpers ---- #
-def load_json_files(directory: str) -> dict:
-    """Load and merge JSON files from a given directory into a dict."""
-    combined_data = {}
-    if not os.path.exists(directory):
-        st.error(f"Directory not found: {directory}. Please ensure the JSON data is in the correct location.")
-        return None
-    for file in os.listdir(directory):
-        if file.endswith(".json"):
-            file_path = os.path.join(directory, file)
-            try:
-                with open(file_path, "r", encoding="utf-8") as f:
-                    combined_data[file] = json.load(f)
-            except json.JSONDecodeError:
-                st.warning(f"⚠ Skipping invalid JSON file: {file}")
-            except Exception as e:
-                st.error(f"Error reading {file}: {e}")
-    return combined_data
-
-@st.cache_resource(show_spinner="Connecting to Knowledge Base...")
-def init_vectorstore():
-    """Initializes the vector store. This is cached to run only once."""
-    json_data = load_json_files(JSON_DIR)
-    if not json_data:
-        st.warning("Knowledge base data not found locally. Please verify your data directory.")
-        st.stop()
-    return process_json_data_with_embeddings(json_data, COLLECTION_NAME)
+BACKEND_URL = os.getenv("BACKEND_URL", "http://127.0.0.1:8000")
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
-def get_cached_response(normalized_query: str, _vstore) -> str:
-    """Cache responses for repeated campus queries to reduce API latency."""
-    return query_json_vstore_with_gemini(
-        query=normalized_query,
-        google_api_key=GOOGLE_API_KEY,
-        vstore_json=_vstore,
+def query_backend(normalized_query: str) -> tuple[str, list[str]]:
+    """Send query to the FastAPI RAG backend and cache repeated responses."""
+    resp = requests.post(
+        f"{BACKEND_URL}/chat",
+        json={"user_query": normalized_query},
+        timeout=60,
     )
+    resp.raise_for_status()
+    data = resp.json()
+    return data.get("response", ""), data.get("sources", [])
 
 
 # ---- NITA Themed UI ---- #
@@ -231,9 +203,6 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 
-# Initialize vector store
-vstore_json_embeddings = init_vectorstore()
-
 # Initialize session messages if not present
 if "messages" not in st.session_state:
     st.session_state.messages = [{
@@ -257,16 +226,18 @@ if prompt := st.chat_input("Ask about departments, faculty, or facilities..."):
     with st.chat_message("assistant"):
         with st.spinner("Searching for information..."):
             try:
-                if not GOOGLE_API_KEY:
-                    response = "API key not configured. Please set GOOGLE_API_KEY in your .env file."
+                answer, sources = query_backend(prompt.strip())
+                if sources:
+                    source_links = "\n".join(f"- {src}" for src in sources[:3])
+                    full_response = f"{answer}\n\n**Sources:**\n{source_links}"
                 else:
-                    response = get_cached_response(
-                        normalized_query=prompt.strip(),
-                        _vstore=vstore_json_embeddings,
-                    )
-                st.markdown(response)
-                # Add assistant response to state
-                st.session_state.messages.append({"role": "assistant", "content": response})
+                    full_response = answer
+                st.markdown(full_response)
+                st.session_state.messages.append({"role": "assistant", "content": full_response})
+            except requests.exceptions.ConnectionError:
+                error_message = "❌ Cannot reach backend API. Make sure FastAPI is running on http://127.0.0.1:8000."
+                st.error(error_message)
+                st.session_state.messages.append({"role": "assistant", "content": error_message})
             except Exception as e:
                 error_message = f"❌ Apologies, an error occurred while retrieving an answer: {e}"
                 st.error(error_message)
