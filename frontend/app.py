@@ -72,6 +72,7 @@
 
 import streamlit as st
 import os
+import re
 import requests
 from PIL import Image
 from dotenv import load_dotenv
@@ -94,6 +95,22 @@ def query_backend(normalized_query: str) -> tuple[str, list[str]]:
     resp.raise_for_status()
     data = resp.json()
     return data.get("response", ""), data.get("sources", [])
+
+
+def format_source_link(raw_source: str) -> str:
+    """Convert raw file paths or URLs into clean, clickable Markdown links."""
+    src = raw_source.strip()
+    if src.startswith("http://") or src.startswith("https://"):
+        label = src.split("/")[-1] or src
+        return f"[{label}]({src})"
+
+    filename = os.path.basename(src)
+    cleaned = re.sub(r"^https?___(www_)?nita_ac_in_?", "", filename)
+    cleaned = re.sub(r"\.txt$", "", cleaned)
+    label = cleaned.replace("_", " ").strip() or "Official NITA Portal"
+    if len(label) > 65:
+        label = label[:62].rstrip() + "..."
+    return f"[{label}](https://www.nita.ac.in/)"
 
 
 # ---- NITA Themed UI ---- #
@@ -227,8 +244,9 @@ if prompt := st.chat_input("Ask about departments, faculty, or facilities..."):
         with st.spinner("Searching for information..."):
             try:
                 answer, sources = query_backend(prompt.strip())
-                if sources:
-                    source_links = "\n".join(f"- {src}" for src in sources[:3])
+                formatted_sources = list(dict.fromkeys(format_source_link(s) for s in sources))
+                if formatted_sources:
+                    source_links = "\n".join(f"- {src}" for src in formatted_sources[:3])
                     full_response = f"{answer}\n\n**Sources:**\n{source_links}"
                 else:
                     full_response = answer
