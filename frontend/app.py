@@ -1,75 +1,3 @@
-# import streamlit as st
-# import json
-# import os
-# from dotenv import load_dotenv
-# from processor2 import process_json_data_with_embeddings, query_json_vstore_with_gemini
-
-# load_dotenv()
-
-# # ---- Config ---- #
-# JSON_DIR = "data/processed/webpages/json"
-# COLLECTION_NAME = "department_json_embeddings"
-# GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")
-
-# # ---- Helpers ---- #
-# def load_json_files(directory: str) -> dict:
-#     """Load and merge JSON files from a given directory into a dict."""
-#     combined_data = {}
-#     for file in os.listdir(directory):
-#         if file.endswith(".json"):
-#             file_path = os.path.join(directory, file)
-#             try:
-#                 with open(file_path, "r", encoding="utf-8") as f:
-#                     combined_data[file] = json.load(f)
-#             except json.JSONDecodeError:
-#                 st.warning(f"⚠️ Skipping invalid JSON file: {file}")
-#             except Exception as e:
-#                 st.error(f"Error reading {file}: {e}")
-#     return combined_data
-
-# @st.cache_resource(show_spinner="Building vector store...")
-# def init_vectorstore():
-#     json_data = load_json_files(JSON_DIR)
-#     return process_json_data_with_embeddings(json_data, COLLECTION_NAME)
-
-# # ---- Streamlit UI ---- #
-# st.set_page_config(page_title="RAG Chatbot UI")
-# st.title("NITAverse")
-# st.info("Ask me questions about the college!")
-
-# # Initialize vector store
-# vstore_json_embeddings = init_vectorstore()
-
-# # Maintain session messages
-# if "messages" not in st.session_state:
-#     st.session_state.messages = []
-
-# # Display chat history
-# for message in st.session_state.messages:
-#     with st.chat_message(message["role"]):
-#         st.markdown(message["content"])
-
-# # Chat input
-# if prompt := st.chat_input("What do you want to know?"):
-#     st.chat_message("user").markdown(prompt)
-#     st.session_state.messages.append({"role": "user", "content": prompt})
-
-#     with st.chat_message("assistant"):
-#         with st.spinner("Thinking..."):
-#             try:
-#                 response = query_json_vstore_with_gemini(
-#                     query=prompt,
-#                     google_api_key=GOOGLE_API_KEY,
-#                     vstore_json=vstore_json_embeddings,
-#                 )
-#                 st.markdown(response)
-#                 st.session_state.messages.append({"role": "assistant", "content": response})
-#             except Exception as e:
-#                 error_message = f"❌ Error: {e}"
-#                 st.error(error_message)
-#                 st.session_state.messages.append({"role": "assistant", "content": error_message})
-
-
 import streamlit as st
 import os
 import re
@@ -79,8 +7,6 @@ from dotenv import load_dotenv
 
 # --- Core Logic & Setup ---
 load_dotenv()
-
-# ---- Config ---- #
 BACKEND_URL = os.getenv("BACKEND_URL", "http://127.0.0.1:8000")
 
 
@@ -113,137 +39,16 @@ def format_source_link(raw_source: str) -> str:
     return f"[{label}](https://www.nita.ac.in/)"
 
 
-# ---- NITA Themed UI ---- #
-
-logo_img = Image.open("frontend/logo/nita-logo.png")
-st.set_page_config(page_title="NITA Virtual Assistant", page_icon=logo_img, layout="wide")
-
-# Custom CSS to inject the NITA look and feel
-st.markdown("""
-<style>
-    /* Main page background */
-    
-    # .stApp {
-    #     background-color: #f0f2f6;
-    # }
-    /* Sidebar styling */
-    [data-testid="stSidebar"] {
-        background-color:#E0E0E0; /* NITA's dark blue */
-        color: #ffffff;
-    }
-    [data-testid="stSidebar"] h2 {
-        color: black;
-        font-family: 'Georgia', serif;
-    }
-    [data-testid="stSidebar"] .stMarkdown {
-        color: black;
-    }
-    /* Header styling */
-    .header {
-        padding: 1rem;
-        border-radius: 10px;
-        background-color: #002147;
-        text-align: center;
-        margin-bottom: 2rem;
-        box-shadow: 0 4px 8px rgba(0,0,0,0.1);
-    }
-    .header h1 {
-        color: #FFFFFF; /* Dark Blue */
-        font-weight: bold;
-        font-family: 'Garamond', serif;
-    }
-    .header p {
-        color: #D35400; /* Saffron/Orange accent */
-        font-size: 1.1rem;
-    }
-    /* Chat message styling */
-     .stChatMessage {
-        border-radius: 10px;
-        padding: 1rem 1.25rem;
-        color:black;
-        box-shadow: 0 2px 4px rgba(0,0,0,0.05);
-        margin-bottom: 1rem;
-    }
-    /* Chat input box styling */
-    [data-testid="stChatInput"] {
-        background-color: #FFFFFF;
-    }
-    .stImage {
-        width:full;
-        display:flex;
-        align-items: center;
-        justify-items: center;
-    }
-    [data-testid="stChatInput"] {
-     background-color: #0E1117 !important; /* match background */
-    border: none !important;             /* remove thin border */
-    color: #ffffff !important;
-    box-shadow: none !important;  
-}
-
-/* Chat input placeholder + text */
-[data-testid="stChatInput"] input {
-    background-color: #0E1117 !important;
-    color: #ffffff !important;
-    border: none !important;
-    box-shadow: none !important;
-}
-</style>
-""", unsafe_allow_html=True)
-
-
-# --- Sidebar ---
-with st.sidebar:
-    # To add a logo, place an image file in your project directory
-    # and uncomment the line below.
-    st.image(logo_img, width=100)
-    st.markdown("## National Institute of Technology, Agartala")
-    st.markdown("---")
-    st.markdown("""
-    **About this App:**
-    This is an AI-powered virtual assistant designed to answer questions about the National Institute of Technology, Agartala.
-    
-    The information is sourced from the official college website data.
-    """)
-    st.markdown("---")
-    st.markdown("Developed by Ayush (@ayushhh-here) | NITAverse")
-
-
-# --- Main Page ---
-
-# Custom Header
-st.markdown("""
-<div class="header">
-    <h1>NITA Virtual Assistant</h1>
-    <p>Your AI-powered guide to NIT Agartala</p>
-</div>
-""", unsafe_allow_html=True)
-
-
-# Initialize session messages if not present
-if "messages" not in st.session_state:
-    st.session_state.messages = [{
-        "role": "assistant",
-        "content": "Namaste! I am the NITA Virtual Assistant. How may I help you today?"
-    }]
-
-# Display chat history
-for message in st.session_state.messages:
-    with st.chat_message(message["role"]):
-        st.markdown(message["content"])
-
-# Chat input logic
-if prompt := st.chat_input("Ask about departments, faculty, or facilities..."):
-    # Add user message to state and display it
-    st.session_state.messages.append({"role": "user", "content": prompt})
+def handle_user_query(prompt_text: str) -> None:
+    """Append user query, fetch grounded RAG response, and store in session."""
+    st.session_state.messages.append({"role": "user", "content": prompt_text})
     with st.chat_message("user"):
-        st.markdown(prompt)
+        st.markdown(prompt_text)
 
-    # Generate and display assistant response
     with st.chat_message("assistant"):
-        with st.spinner("Searching for information..."):
+        with st.spinner("Searching official NIT Agartala records..."):
             try:
-                answer, sources = query_backend(prompt.strip())
+                answer, sources = query_backend(prompt_text.strip())
                 formatted_sources = list(dict.fromkeys(format_source_link(s) for s in sources))
                 if formatted_sources:
                     source_links = "\n".join(f"- {src}" for src in formatted_sources[:3])
@@ -260,3 +65,213 @@ if prompt := st.chat_input("Ask about departments, faculty, or facilities..."):
                 error_message = f"❌ Apologies, an error occurred while retrieving an answer: {e}"
                 st.error(error_message)
                 st.session_state.messages.append({"role": "assistant", "content": error_message})
+
+
+# ---- Page Config & Dark Glassmorphism Theme ---- #
+logo_img = Image.open("frontend/logo/nita-logo.png")
+st.set_page_config(
+    page_title="NITAverse — NIT Agartala AI Assistant",
+    page_icon=logo_img,
+    layout="wide",
+)
+
+st.markdown("""
+<style>
+    /* Global Dark Canvas with Ambient Cyan-Indigo Glow */
+    .stApp {
+        background: radial-gradient(circle at 20% 0%, rgba(56, 189, 248, 0.14), transparent 45%),
+                    radial-gradient(circle at 80% 10%, rgba(129, 140, 248, 0.16), transparent 45%),
+                    #090D16;
+        color: #F8FAFC;
+    }
+
+    /* Sidebar Glass Panel */
+    [data-testid="stSidebar"] {
+        background-color: #0E1422;
+        border-right: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    [data-testid="stSidebar"] h2,
+    [data-testid="stSidebar"] .stMarkdown {
+        color: #E2E8F0;
+    }
+
+    /* Hero Section */
+    .hero-container {
+        text-align: center;
+        padding: 1.5rem 1rem 1.25rem 1rem;
+        margin-bottom: 1.25rem;
+    }
+    .hero-pill {
+        display: inline-block;
+        padding: 0.35rem 1rem;
+        border-radius: 999px;
+        background: rgba(56, 189, 248, 0.12);
+        border: 1px solid rgba(56, 189, 248, 0.3);
+        color: #38BDF8;
+        font-size: 0.78rem;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        margin-bottom: 1rem;
+    }
+    .hero-title {
+        font-size: 2.8rem;
+        font-weight: 800;
+        line-height: 1.15;
+        color: #FFFFFF;
+        margin: 0 auto 0.6rem auto;
+    }
+    .hero-gradient {
+        background: linear-gradient(90deg, #38BDF8 0%, #818CF8 100%);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+    }
+    .hero-subtitle {
+        color: #94A3B8;
+        font-size: 1.02rem;
+        max-width: 620px;
+        margin: 0 auto 1.25rem auto;
+    }
+
+    /* Stats Row */
+    .stats-row {
+        display: flex;
+        justify-content: center;
+        gap: 2.5rem;
+        flex-wrap: wrap;
+        margin-top: 0.5rem;
+    }
+    .stat-item {
+        text-align: center;
+    }
+    .stat-value {
+        font-size: 1.35rem;
+        font-weight: 700;
+        color: #F8FAFC;
+    }
+    .stat-label {
+        font-size: 0.72rem;
+        letter-spacing: 0.08em;
+        color: #64748B;
+        text-transform: uppercase;
+    }
+
+    /* Quick Prompt Buttons */
+    div.stButton > button {
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        color: #E2E8F0;
+        border-radius: 12px;
+        padding: 0.6rem 0.9rem;
+        font-size: 0.88rem;
+        transition: all 0.2s ease;
+    }
+    div.stButton > button:hover {
+        background: linear-gradient(90deg, rgba(56, 189, 248, 0.18), rgba(129, 140, 248, 0.18));
+        border-color: #38BDF8;
+        color: #FFFFFF;
+    }
+
+    /* Glassmorphic Chat Messages */
+    .stChatMessage {
+        background: rgba(255, 255, 255, 0.035);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 14px;
+        padding: 1rem 1.25rem;
+        margin-bottom: 0.85rem;
+    }
+
+    /* Chat Input Styling */
+    [data-testid="stChatInput"] {
+        background-color: #111827 !important;
+        border: 1px solid rgba(56, 189, 248, 0.25) !important;
+        border-radius: 14px !important;
+    }
+    [data-testid="stChatInput"] textarea,
+    [data-testid="stChatInput"] input {
+        color: #F8FAFC !important;
+    }
+</style>
+""", unsafe_allow_html=True)
+
+# --- Sidebar ---
+with st.sidebar:
+    st.image(logo_img, width=90)
+    st.markdown("## NITAverse")
+    st.caption("National Institute of Technology, Agartala")
+    st.markdown("---")
+    st.markdown(
+        "AI-powered campus assistant built with **LangChain, ChromaDB, Google Gemini, FastAPI & Streamlit**."
+    )
+    st.markdown("---")
+    if st.button("🗑️ Clear Chat", use_container_width=True):
+        st.session_state.messages = [{
+            "role": "assistant",
+            "content": "Namaste! I am **NITAverse**, your AI guide to NIT Agartala. Ask me anything about departments, admissions, hostels, or notices!"
+        }]
+        st.rerun()
+    st.markdown("---")
+    st.caption("Developed by Ayush (@ayushhh-here)")
+
+# --- Main Hero Banner ---
+st.markdown("""
+<div class="hero-container">
+    <div class="hero-pill">● POWERED BY GEMINI AI</div>
+    <div class="hero-title">
+        Campus Answers.<br>
+        <span class="hero-gradient">Curated For NIT Agartala.</span>
+    </div>
+    <p class="hero-subtitle">
+        Ask questions across official circulars, department pages, academic calendars, and hostel rules — grounded in verified institute records.
+    </p>
+    <div class="stats-row">
+        <div class="stat-item">
+            <div class="stat-value">5,267+</div>
+            <div class="stat-label">URLs Indexed</div>
+        </div>
+        <div class="stat-item">
+            <div class="stat-value">4,288+</div>
+            <div class="stat-label">Official Notices</div>
+        </div>
+        <div class="stat-item">
+            <div class="stat-value">10,485+</div>
+            <div class="stat-label">Knowledge Chunks</div>
+        </div>
+    </div>
+</div>
+""", unsafe_allow_html=True)
+
+# --- Quick Starter Prompts ---
+st.markdown("##### Quick Topics")
+col1, col2, col3, col4 = st.columns(4)
+quick_prompts = [
+    (col1, "🎓 Production Engg", "Tell me about the Production Engineering department"),
+    (col2, "🏠 Hostel Admission", "What are the hostel admission rules at NIT Agartala?"),
+    (col3, "📚 B.Tech Admissions", "What is the B.Tech admission process at NIT Agartala?"),
+    (col4, "📅 Academic Calendar", "Share details about the NIT Agartala academic calendar"),
+]
+
+# Initialize session messages if not present
+if "messages" not in st.session_state:
+    st.session_state.messages = [{
+        "role": "assistant",
+        "content": "Namaste! I am **NITAverse**, your AI guide to NIT Agartala. Ask me anything about departments, admissions, hostels, or notices!"
+    }]
+
+# Display chat history
+for message in st.session_state.messages:
+    with st.chat_message(message["role"]):
+        st.markdown(message["content"])
+
+# Handle Quick Prompt Clicks
+selected_quick_prompt = None
+for col, label, query_text in quick_prompts:
+    with col:
+        if st.button(label, use_container_width=True):
+            selected_quick_prompt = query_text
+
+if selected_quick_prompt:
+    handle_user_query(selected_quick_prompt)
+
+# Handle Chat Input
+if prompt := st.chat_input("Ask about departments, faculty, hostels, or notices..."):
+    handle_user_query(prompt)
