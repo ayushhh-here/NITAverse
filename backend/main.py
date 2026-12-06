@@ -1,4 +1,6 @@
 import os
+import json
+from datetime import datetime, timezone
 import uvicorn
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -71,6 +73,28 @@ class ChatResponse(BaseModel):
     response: str
     sources: List[str] = Field(default_factory=list, description="Retrieved source notice URLs")
 
+class FeedbackRequest(BaseModel):
+    query: str = Field(..., description="User query that was evaluated")
+    rating: str = Field(..., pattern="^(up|down)$", description="Feedback rating: up or down")
+
+MAX_QUERY_CHARS = 500
+FEEDBACK_LOG_PATH = os.path.join(os.path.dirname(__file__), "feedback.log")
+
+
+def deduplicate_sources(docs) -> List[str]:
+    """Deduplicate retrieved source paths/URLs normalizing www vs non-www variants."""
+    seen = set()
+    unique_sources = []
+    for doc in docs:
+        src = doc.metadata.get("source", "").strip()
+        if not src:
+            continue
+        norm_key = src.lower().replace("www.", "").replace("www_", "")
+        if norm_key not in seen:
+            seen.add(norm_key)
+            unique_sources.append(src)
+    return unique_sources
+
 @app.get("/")
 def read_root():
     return {
@@ -134,6 +158,8 @@ def get_chatbot_response(query: Query):
     cleaned_query = query.user_query.strip()
     if not cleaned_query:
         raise HTTPException(status_code=400, detail="Query cannot be empty.")
+    if len(cleaned_query) > MAX_QUERY_CHARS:
+        raise HTTPException(status_code=400, detail=f"Query exceeds maximum length of {MAX_QUERY_CHARS} characters.")
 
     if not llm:
         return ChatResponse(
@@ -170,7 +196,7 @@ def get_chatbot_response(query: Query):
 
         # 2. Extract the text content from the retrieved documents to form the context.
         context_text = "\n\n---\n\n".join([doc.page_content for doc in retrieved_docs])
-        sources = list(set([doc.metadata.get("source", "") for doc in retrieved_docs if doc.metadata.get("source")]))
+        sources = deduplicate_sources(retrieved_docs)
 
         # 3. Invoke the RAG chain with automatic model fallback on transient quota/demand errors
         final_response = None
@@ -201,6 +227,19 @@ def get_chatbot_response(query: Query):
         return result
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"RAG pipeline error: {str(e)}")
+
+
+@app.post("/feedback")
+def submit_feedback(feedback: FeedbackRequest):
+    """Record user thumbs-up/down feedback for lightweight query analytics."""
+    entry = {
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "query": feedback.query[:MAX_QUERY_CHARS],
+        "rating": feedback.rating,
+    }
+    with open(FEEDBACK_LOG_PATH, "a", encoding="utf-8") as f:
+        f.write(json.dumps(entry) + "\n")
+    return {"status": "recorded"}
 
 
 # To run the API, navigate to the 'backend' directory in your terminal and run:

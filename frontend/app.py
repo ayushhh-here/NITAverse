@@ -56,21 +56,43 @@ def check_backend_health() -> tuple[str, str]:
     return "🔴 Backend Offline", "#EF4444"
 
 
+def send_feedback(query_text: str, rating: str) -> bool:
+    """Send user thumbs-up/down feedback to the backend analytics log."""
+    try:
+        resp = requests.post(
+            f"{BACKEND_URL}/feedback",
+            json={"query": query_text, "rating": rating},
+            timeout=5,
+        )
+        return resp.status_code == 200
+    except Exception:
+        return False
+
+
 def handle_user_query(prompt_text: str) -> None:
     """Append user query, fetch grounded RAG response, and store in session."""
+    cleaned_prompt = prompt_text.strip()
+    if not cleaned_prompt:
+        return
+    if len(cleaned_prompt) > 500:
+        st.warning("Please keep your question under 500 characters.")
+        return
+
+    st.session_state.last_query = cleaned_prompt
+    st.session_state.feedback_given = False
     recent_history = [
         {"role": m["role"], "content": m["content"]}
         for m in st.session_state.messages[1:][-4:]
     ]
-    st.session_state.messages.append({"role": "user", "content": prompt_text})
+    st.session_state.messages.append({"role": "user", "content": cleaned_prompt})
     with st.chat_message("user"):
-        st.markdown(prompt_text)
+        st.markdown(cleaned_prompt)
 
     with st.chat_message("assistant"):
         with st.spinner("Searching official NIT Agartala records..."):
             try:
                 start_t = time.perf_counter()
-                answer, sources = query_backend(prompt_text.strip(), json.dumps(recent_history))
+                answer, sources = query_backend(cleaned_prompt, json.dumps(recent_history))
                 st.session_state.last_latency = time.perf_counter() - start_t
                 formatted_sources = list(dict.fromkeys(format_source_link(s) for s in sources))
                 if formatted_sources:
@@ -294,6 +316,24 @@ if "messages" not in st.session_state:
 for message in st.session_state.messages:
     with st.chat_message(message["role"]):
         st.markdown(message["content"])
+
+# Feedback controls for the latest assistant response
+if len(st.session_state.messages) > 1 and st.session_state.messages[-1]["role"] == "assistant":
+    if not st.session_state.get("feedback_given"):
+        fb_col1, fb_col2, _ = st.columns([1, 1, 6])
+        last_q = st.session_state.get("last_query", "")
+        with fb_col1:
+            if st.button("👍 Helpful", key="fb_up"):
+                send_feedback(last_q, "up")
+                st.session_state.feedback_given = True
+                st.rerun()
+        with fb_col2:
+            if st.button("👎 Needs Work", key="fb_down"):
+                send_feedback(last_q, "down")
+                st.session_state.feedback_given = True
+                st.rerun()
+    else:
+        st.caption("Thanks for your feedback!")
 
 # Handle Quick Prompt Clicks
 selected_quick_prompt = None
