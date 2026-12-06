@@ -1,4 +1,5 @@
 import streamlit as st
+import json
 import os
 import re
 import requests
@@ -11,11 +12,12 @@ BACKEND_URL = os.getenv("BACKEND_URL", "http://127.0.0.1:8000")
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
-def query_backend(normalized_query: str) -> tuple[str, list[str]]:
-    """Send query to the FastAPI RAG backend and cache repeated responses."""
+def query_backend(normalized_query: str, history_json: str = "[]") -> tuple[str, list[str]]:
+    """Send query and recent history to the FastAPI RAG backend."""
+    history = json.loads(history_json)
     resp = requests.post(
         f"{BACKEND_URL}/chat",
-        json={"user_query": normalized_query},
+        json={"user_query": normalized_query, "history": history},
         timeout=90,
     )
     resp.raise_for_status()
@@ -41,6 +43,10 @@ def format_source_link(raw_source: str) -> str:
 
 def handle_user_query(prompt_text: str) -> None:
     """Append user query, fetch grounded RAG response, and store in session."""
+    recent_history = [
+        {"role": m["role"], "content": m["content"]}
+        for m in st.session_state.messages[1:][-4:]
+    ]
     st.session_state.messages.append({"role": "user", "content": prompt_text})
     with st.chat_message("user"):
         st.markdown(prompt_text)
@@ -48,7 +54,7 @@ def handle_user_query(prompt_text: str) -> None:
     with st.chat_message("assistant"):
         with st.spinner("Searching official NIT Agartala records..."):
             try:
-                answer, sources = query_backend(prompt_text.strip())
+                answer, sources = query_backend(prompt_text.strip(), json.dumps(recent_history))
                 formatted_sources = list(dict.fromkeys(format_source_link(s) for s in sources))
                 if formatted_sources:
                     source_links = "\n".join(f"- {src}" for src in formatted_sources[:3])

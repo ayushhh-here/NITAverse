@@ -65,6 +65,7 @@ app.add_middleware(
 # Pydantic models for request & response
 class Query(BaseModel):
     user_query: str = Field(..., description="User query about NIT Agartala")
+    history: List[dict] = Field(default_factory=list, description="Recent conversation turns for follow-up context")
 
 class ChatResponse(BaseModel):
     response: str
@@ -105,10 +106,14 @@ vector_db = Chroma(
 # --- 3. Define the Prompt Template & Query Cache ---
 PROMPT_TEMPLATE = """
 You are NITAverse, the official AI virtual assistant for NIT Agartala.
-Use the following retrieved context from official NIT Agartala records to answer the user's question clearly and helpfully.
+Use the following retrieved context from official NIT Agartala records (and recent conversation history if relevant) to answer the user's question clearly and helpfully.
 Summarize all relevant details present in the context (such as programs, facilities, faculty, notices, or dates).
 Only say "I could not find relevant information in the official NIT Agartala records." if the context contains nothing related to the question at all.
 
+Recent Conversation:
+{history}
+
+Retrieved Context:
 {context}
 
 ---
@@ -116,7 +121,7 @@ Question: {question}
 """
 prompt_template = ChatPromptTemplate.from_template(PROMPT_TEMPLATE)
 
-# Simple in-memory LRU-style cache for repeated campus queries
+# Simple in-memory LRU-style cache for repeated standalone campus queries
 RESPONSE_CACHE: dict[str, ChatResponse] = {}
 MAX_CACHE_SIZE = 128
 
@@ -124,7 +129,7 @@ MAX_CACHE_SIZE = 128
 @app.post("/chat", response_model=ChatResponse)
 def get_chatbot_response(query: Query):
     """
-    Receives a user query and returns a cached or freshly generated response from the RAG pipeline.
+    Receives a user query and optional history, returning a cached or freshly generated RAG response.
     """
     cleaned_query = query.user_query.strip()
     if not cleaned_query:
@@ -136,13 +141,26 @@ def get_chatbot_response(query: Query):
             sources=[]
         )
 
-    cache_key = cleaned_query.lower()
-    if cache_key in RESPONSE_CACHE:
+    recent_history = query.history[-4:] if query.history else []
+    history_text = "\n".join(
+        f"{turn.get('role', 'user').capitalize()}: {turn.get('content', '')[:300]}"
+        for turn in recent_history
+    ) or "None"
+
+    cache_key = cleaned_query.lower() if not recent_history else ""
+    if cache_key and cache_key in RESPONSE_CACHE:
         return RESPONSE_CACHE[cache_key]
 
     try:
+        # Enrich short follow-up queries with the previous user turn for better retrieval
+        search_query = cleaned_query
+        if recent_history and len(cleaned_query.split()) <= 6:
+            prev_user_msgs = [t.get("content", "") for t in recent_history if t.get("role") == "user"]
+            if prev_user_msgs:
+                search_query = f"{prev_user_msgs[-1]} {cleaned_query}"
+
         # 1. Retrieve the top 8 most relevant documents from the vector database.
-        retrieved_docs = vector_db.similarity_search(cleaned_query, k=8)
+        retrieved_docs = vector_db.similarity_search(search_query, k=8)
 
         if not retrieved_docs:
             return ChatResponse(
@@ -161,6 +179,7 @@ def get_chatbot_response(query: Query):
             try:
                 rag_chain = prompt_template | candidate_llm | StrOutputParser()
                 final_response = rag_chain.invoke({
+                    "history": history_text,
                     "context": context_text,
                     "question": cleaned_query
                 })
@@ -174,9 +193,10 @@ def get_chatbot_response(query: Query):
 
         result = ChatResponse(response=final_response, sources=sources)
 
-        if len(RESPONSE_CACHE) >= MAX_CACHE_SIZE:
-            RESPONSE_CACHE.pop(next(iter(RESPONSE_CACHE)))
-        RESPONSE_CACHE[cache_key] = result
+        if cache_key:
+            if len(RESPONSE_CACHE) >= MAX_CACHE_SIZE:
+                RESPONSE_CACHE.pop(next(iter(RESPONSE_CACHE)))
+            RESPONSE_CACHE[cache_key] = result
 
         return result
     except Exception as e:
