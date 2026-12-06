@@ -2,6 +2,7 @@ import streamlit as st
 import json
 import os
 import re
+import time
 import requests
 from PIL import Image
 from dotenv import load_dotenv
@@ -41,6 +42,20 @@ def format_source_link(raw_source: str) -> str:
     return f"[{label}](https://www.nita.ac.in/)"
 
 
+def check_backend_health() -> tuple[str, str]:
+    """Ping FastAPI /health endpoint and return status label and accent color."""
+    try:
+        resp = requests.get(f"{BACKEND_URL}/health", timeout=2)
+        if resp.status_code == 200:
+            data = resp.json()
+            if data.get("llm_ready"):
+                return "🟢 Backend Ready", "#22C55E"
+            return "🟡 API Key Missing", "#EAB308"
+    except Exception:
+        pass
+    return "🔴 Backend Offline", "#EF4444"
+
+
 def handle_user_query(prompt_text: str) -> None:
     """Append user query, fetch grounded RAG response, and store in session."""
     recent_history = [
@@ -54,7 +69,9 @@ def handle_user_query(prompt_text: str) -> None:
     with st.chat_message("assistant"):
         with st.spinner("Searching official NIT Agartala records..."):
             try:
+                start_t = time.perf_counter()
                 answer, sources = query_backend(prompt_text.strip(), json.dumps(recent_history))
+                st.session_state.last_latency = time.perf_counter() - start_t
                 formatted_sources = list(dict.fromkeys(format_source_link(s) for s in sources))
                 if formatted_sources:
                     source_links = "\n".join(f"- {src}" for src in formatted_sources[:3])
@@ -208,6 +225,16 @@ with st.sidebar:
     st.markdown(
         "AI-powered campus assistant built with **LangChain, ChromaDB, Google Gemini, FastAPI & Streamlit**."
     )
+    st.markdown("---")
+    status_label, status_color = check_backend_health()
+    st.markdown(
+        f"<div style='padding:0.45rem 0.75rem;border-radius:10px;"
+        f"background:rgba(255,255,255,0.04);border:1px solid {status_color}40;"
+        f"font-size:0.85rem;font-weight:600;color:#F8FAFC;'>{status_label}</div>",
+        unsafe_allow_html=True,
+    )
+    if "last_latency" in st.session_state:
+        st.caption(f"⚡ Last response: {st.session_state.last_latency:.2f}s")
     st.markdown("---")
     if st.button("🗑️ Clear Chat", use_container_width=True):
         st.session_state.messages = [{
