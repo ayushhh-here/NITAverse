@@ -20,6 +20,7 @@ except ImportError:
     from langchain_community.embeddings import HuggingFaceEmbeddings  # type: ignore
 
 from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_core.documents import Document
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import StrOutputParser
 
@@ -126,6 +127,40 @@ vector_db = Chroma(
     embedding_function=embedding_model,
     collection_name=COLLECTION_NAME
 )
+
+
+def ensure_vector_store_populated() -> None:
+    """Auto-index notice metadata on startup if vector_db is empty (e.g. cloud deployment)."""
+    try:
+        if vector_db._collection.count() > 0:
+            return
+    except Exception:
+        return
+
+    metadata_path = os.path.join(
+        os.path.dirname(os.path.dirname(__file__)),
+        "data", "processed", "pdfs", "pdf_metadata.json",
+    )
+    if not os.path.exists(metadata_path):
+        return
+
+    with open(metadata_path, "r", encoding="utf-8") as f:
+        records = json.load(f)
+
+    docs = [
+        Document(
+            page_content=f"Title: {item.get('title', '')}\nDescription: {item.get('description', '')}",
+            metadata={"source": item.get("url", "")},
+        )
+        for item in records
+        if item.get("title") or item.get("description")
+    ]
+    batch_size = 500
+    for i in range(0, len(docs), batch_size):
+        vector_db.add_documents(docs[i : i + batch_size])
+
+
+ensure_vector_store_populated()
 
 # --- 3. Define the Prompt Template & Query Cache ---
 PROMPT_TEMPLATE = """
