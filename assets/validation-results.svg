@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="310" viewBox="0 0 760 310">
+  <rect width="760" height="310" rx="12" fill="#0D1117" stroke="#30363D" stroke-width="1.5"/>
+  <rect width="760" height="34" rx="12" fill="#161B22"/>
+  <rect y="22" width="760" height="12" fill="#161B22"/>
+  <circle cx="20" cy="17" r="6" fill="#FF5F56"/>
+  <circle cx="40" cy="17" r="6" fill="#FFBD2E"/>
+  <circle cx="60" cy="17" r="6" fill="#27C93F"/>
+  <text x="380" y="21" text-anchor="middle" fill="#8B949E" font-family="Consolas, Monaco, monospace" font-size="12">python scripts/validate_dataset.py</text>
+
+  <g font-family="Consolas, Monaco, monospace" font-size="13" fill="#E6EDF3">
+    <text x="24" y="64" fill="#58A6FF">============================================================</text>
+    <text x="24" y="84" fill="#F0F6FC" font-weight="bold">NITAverse - Data Ingestion Validation Suite</text>
+    <text x="24" y="104" fill="#58A6FF">============================================================</text>
+    <text x="24" y="128" fill="#8B949E">[*] Validating: data/processed/pdfs/pdf_metadata.json</text>
+    <text x="42" y="148">- Total Notice Records: <tspan fill="#79C0FF">4288</tspan></text>
+    <text x="42" y="168">- Schema Integrity: <tspan fill="#3FB950">4288/4288 (100.0%)</tspan></text>
+    <text x="42" y="188">- Schema Check: <tspan fill="#3FB950" font-weight="bold">PASSED</tspan> (All records have valid titles and source URLs)</text>
+
+    <text x="24" y="218" fill="#8B949E">[*] Crawling Inventory Statistics:</text>
+    <text x="42" y="238">- all_nita_urls.txt        : <tspan fill="#79C0FF">5267</tspan> URLs discovered</text>
+    <text x="42" y="258">- clean_pdf_links.txt      : <tspan fill="#79C0FF">4288</tspan> URLs discovered</text>
+    <text x="42" y="278">- ChromaDB Vector Chunks   : <tspan fill="#3FB950">10485</tspan> indexed (all-MiniLM-L6-v2)</text>
+    <text x="24" y="298" fill="#3FB950">[+] Data pipeline verification complete. Ready for RAG serving.</text>
+  </g>
+</svg>

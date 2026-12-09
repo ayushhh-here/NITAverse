@@ -149,6 +149,9 @@ NITAverse/
 │   ├── url_list/                   # Discovered & cleaned institute URL inventories
 │   └── processed/pdfs/pdf_metadata.json  # 4,288 structured notice metadata records
 │
+├── assets/
+│   └── validation-results.svg      # Dataset & vector store validation preview
+│
 ├── Dockerfile                      # Containerized FastAPI backend setup
 ├── render.yaml                     # Render web service blueprint
 ├── requirements.txt                # Core Python dependencies
@@ -273,6 +276,8 @@ Check local ChromaDB chunk count:
 ```bash
 python backend/check_db.py
 ```
+
+![NITAverse Dataset Validation](assets/validation-results.svg)
 
 ---
 
