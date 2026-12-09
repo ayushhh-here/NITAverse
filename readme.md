@@ -150,6 +150,8 @@ NITAverse/
 │   └── processed/pdfs/pdf_metadata.json  # 4,288 structured notice metadata records
 │
 ├── assets/
+│   ├── ui-home.jpg                 # Dark glassmorphism landing & quick topics UI
+│   ├── ui-chat.jpg                 # Live grounded RAG response demo
 │   └── validation-results.svg      # Dataset & vector store validation preview
 │
 ├── Dockerfile                      # Containerized FastAPI backend setup
@@ -231,6 +233,10 @@ streamlit run frontend/app.py
 ```
 
 Open **`http://localhost:8501`** in your browser to use the UI, or **`http://localhost:8000/docs`** for interactive Swagger API testing.
+
+![NITAverse Home UI](assets/ui-home.jpg)
+
+![NITAverse Live Chat Demo](assets/ui-chat.jpg)
 
 Send a test query via `curl`:
 
