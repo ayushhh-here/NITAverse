@@ -9,7 +9,10 @@ from dotenv import load_dotenv
 
 # --- Core Logic & Setup ---
 load_dotenv()
-BACKEND_URL = os.getenv("BACKEND_URL", "http://127.0.0.1:8000")
+try:
+    BACKEND_URL = st.secrets.get("BACKEND_URL", os.getenv("BACKEND_URL", "http://127.0.0.1:8000"))
+except Exception:
+    BACKEND_URL = os.getenv("BACKEND_URL", "http://127.0.0.1:8000")
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
