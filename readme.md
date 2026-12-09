@@ -18,9 +18,10 @@ Instead of navigating through hundreds of scattered circulars, unstructured PDFs
 - **Automated Campus Web Crawler**: Discovers, scrapes, and parses official university URLs, faculty profiles, and departmental information.
 - **Notice & PDF Ingestion Pipeline**: Scrapes circulars, admission notices, fee structures, and examination rules, parsing both digital text and tabular data.
 - **Clean Vector Embeddings**: Uses high-performance local embeddings (`sentence-transformers/all-MiniLM-L6-v2`) and persistent vector storage with **ChromaDB**.
-- **Context-Grounded LLM Responses**: Employs **Google Gemini 2.0 Flash** via LangChain LCEL with strict grounding to eliminate hallucinations.
-- **REST API Backend**: Scalable **FastAPI** service serving `/chat` query endpoints with validation.
-- **Interactive UI**: Clean, responsive **Streamlit** chat interface styled with NIT Agartala's official institutional branding.
+- **Context-Grounded LLM Responses**: Employs **Google Gemini** (`gemini-3.6-flash` with automatic multi-model fallback) via LangChain LCEL with strict grounding to eliminate hallucinations.
+- **Multi-Turn Conversation Memory**: Enriches short follow-up questions with recent chat context for coherent multi-turn campus Q&A.
+- **REST API Backend**: Scalable **FastAPI** service serving `/chat`, `/health`, and `/feedback` endpoints with input guardrails, LRU response caching, and startup vector auto-indexing.
+- **Interactive Dark Glassmorphism UI**: Sleek **Streamlit** chat interface with NIT Agartala branding, quick-topic starter chips, clickable source citations, live backend health badge, and response latency metrics.
 
 ---
 
@@ -106,6 +107,10 @@ NITAverse/
 │   ├── processor.py          # Unified chunking, embedding & ChromaDB indexing
 │   └── processor2.py         # AstraDB JSON embedding pipeline
 ├── data/                     # Data stores (sample URLs & metadata schemas)
+├── .streamlit/               # Streamlit dark theme configuration
+│   └── config.toml
+├── Dockerfile                # Containerized FastAPI backend setup
+├── render.yaml               # Render cloud service blueprint
 ├── requirements.txt          # Production dependencies
 ├── .env.example              # Environment variables template
 ├── LICENSE                   # MIT License
@@ -160,6 +165,22 @@ streamlit run frontend/app.py
 uvicorn backend.main:app --reload --port 8000
 ```
 Interactive API documentation will be available at `http://localhost:8000/docs`.
+
+---
+
+## ☁️ Cloud Deployment
+
+### 1. Deploy FastAPI Backend (Render / Docker)
+- Connect this repository to [Render](https://render.com/) (uses `render.yaml` or `Dockerfile` automatically).
+- Add `GOOGLE_API_KEY` in Environment Variables (and optionally `ALLOWED_ORIGINS` set to your Streamlit Cloud URL).
+- On first startup, `backend/main.py` automatically populates ChromaDB from `data/processed/pdfs/pdf_metadata.json`.
+
+### 2. Deploy Streamlit Frontend (Streamlit Community Cloud)
+- Go to [share.streamlit.io](https://share.streamlit.io/), select `ayushhh-here/NITAverse`, and set **Main file path** to `frontend/app.py`.
+- In **App Settings → Secrets**, add:
+  ```toml
+  BACKEND_URL = "https://your-nitaverse-api.onrender.com"
+  ```
 
 ---
 
