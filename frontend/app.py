@@ -10,23 +10,139 @@ from dotenv import load_dotenv
 # --- Core Logic & Setup ---
 load_dotenv()
 try:
-    BACKEND_URL = st.secrets.get("BACKEND_URL", os.getenv("BACKEND_URL", "http://127.0.0.1:8000"))
+    BACKEND_URL = st.secrets.get("BACKEND_URL", os.getenv("BACKEND_URL", ""))
 except Exception:
-    BACKEND_URL = os.getenv("BACKEND_URL", "http://127.0.0.1:8000")
+    BACKEND_URL = os.getenv("BACKEND_URL", "")
+
+try:
+    GOOGLE_API_KEY = st.secrets.get("GOOGLE_API_KEY", os.getenv("GOOGLE_API_KEY", ""))
+except Exception:
+    GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY", "")
+
+MODEL_CANDIDATES = [
+    "gemini-3.6-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-3.7-flash",
+    "gemini-3.8-flash",
+]
+
+
+@st.cache_resource(show_spinner=False)
+def get_cloud_collection():
+    """Lazily build an in-memory ChromaDB collection from notice metadata for serverless Streamlit Cloud."""
+    import chromadb
+
+    metadata_path = os.path.join(
+        os.path.dirname(os.path.dirname(__file__)),
+        "data", "processed", "pdfs", "pdf_metadata.json",
+    )
+    client = chromadb.EphemeralClient()
+    collection = client.get_or_create_collection("nita_cloud_docs")
+    if collection.count() == 0 and os.path.exists(metadata_path):
+        with open(metadata_path, "r", encoding="utf-8") as f:
+            records = json.load(f)[:1000]
+        docs = [
+            f"Title: {item.get('title', '')}\nDescription: {item.get('description', '')}"
+            for item in records
+            if item.get("title") or item.get("description")
+        ]
+        metas = [
+            {"source": item.get("url", "")}
+            for item in records
+            if item.get("title") or item.get("description")
+        ]
+        ids = [str(i) for i in range(len(docs))]
+        for i in range(0, len(docs), 250):
+            collection.add(
+                ids=ids[i : i + 250],
+                documents=docs[i : i + 250],
+                metadatas=metas[i : i + 250],
+            )
+    return collection
+
+
+def query_embedded_cloud(normalized_query: str, history: list[dict]) -> tuple[str, list[str]]:
+    """Run RAG directly inside Streamlit Cloud when no external FastAPI backend is configured."""
+    if not GOOGLE_API_KEY:
+        return "Google Gemini API key is missing. Add GOOGLE_API_KEY in Streamlit Secrets or .env.", []
+
+    from langchain_google_genai import ChatGoogleGenerativeAI
+    from langchain_core.prompts import ChatPromptTemplate
+    from langchain_core.output_parsers import StrOutputParser
+
+    collection = get_cloud_collection()
+    search_query = normalized_query
+    if history and len(normalized_query.split()) <= 6:
+        prev_user = [t.get("content", "") for t in history if t.get("role") == "user"]
+        if prev_user:
+            search_query = f"{prev_user[-1]} {normalized_query}"
+
+    results = collection.query(query_texts=[search_query], n_results=8)
+    docs = results.get("documents", [[]])[0]
+    metas = results.get("metadatas", [[]])[0]
+    if not docs:
+        return "I could not find relevant information in the official NIT Agartala records.", []
+
+    context_text = "\n\n---\n\n".join(docs)
+    sources = [m.get("source", "") for m in metas if m and m.get("source")]
+    history_text = "\n".join(
+        f"{t.get('role', 'user').capitalize()}: {t.get('content', '')[:300]}"
+        for t in history[-4:]
+    ) or "None"
+
+    prompt_template = ChatPromptTemplate.from_template(
+        """You are NITAverse, the official AI virtual assistant for NIT Agartala.
+Use the following retrieved context from official NIT Agartala records (and recent conversation history if relevant) to answer the user's question clearly and helpfully.
+Summarize all relevant details present in the context.
+Only say "I could not find relevant information in the official NIT Agartala records." if the context contains nothing related to the question at all.
+
+Recent Conversation:
+{history}
+
+Retrieved Context:
+{context}
+
+---
+Question: {question}"""
+    )
+
+    last_err = None
+    for model_name in MODEL_CANDIDATES:
+        try:
+            llm = ChatGoogleGenerativeAI(
+                model=model_name,
+                google_api_key=GOOGLE_API_KEY,
+                max_retries=1,
+                timeout=20,
+            )
+            chain = prompt_template | llm | StrOutputParser()
+            answer = chain.invoke(
+                {"history": history_text, "context": context_text, "question": normalized_query}
+            )
+            return answer, sources
+        except Exception as err:
+            last_err = err
+            continue
+    raise last_err or RuntimeError("All Gemini model candidates failed.")
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
 def query_backend(normalized_query: str, history_json: str = "[]") -> tuple[str, list[str]]:
-    """Send query and recent history to the FastAPI RAG backend."""
+    """Query external FastAPI backend if available, otherwise run embedded cloud RAG."""
     history = json.loads(history_json)
-    resp = requests.post(
-        f"{BACKEND_URL}/chat",
-        json={"user_query": normalized_query, "history": history},
-        timeout=90,
-    )
-    resp.raise_for_status()
-    data = resp.json()
-    return data.get("response", ""), data.get("sources", [])
+    if BACKEND_URL:
+        try:
+            resp = requests.post(
+                f"{BACKEND_URL}/chat",
+                json={"user_query": normalized_query, "history": history},
+                timeout=90,
+            )
+            resp.raise_for_status()
+            data = resp.json()
+            return data.get("response", ""), data.get("sources", [])
+        except requests.exceptions.ConnectionError:
+            pass
+    return query_embedded_cloud(normalized_query, history)
 
 
 def format_source_link(raw_source: str) -> str:
@@ -46,17 +162,20 @@ def format_source_link(raw_source: str) -> str:
 
 
 def check_backend_health() -> tuple[str, str]:
-    """Ping FastAPI /health endpoint and return status label and accent color."""
-    try:
-        resp = requests.get(f"{BACKEND_URL}/health", timeout=2)
-        if resp.status_code == 200:
-            data = resp.json()
-            if data.get("llm_ready"):
-                return "🟢 Backend Ready", "#22C55E"
-            return "🟡 API Key Missing", "#EAB308"
-    except Exception:
-        pass
-    return "🔴 Backend Offline", "#EF4444"
+    """Ping FastAPI /health endpoint or report embedded cloud RAG readiness."""
+    if BACKEND_URL:
+        try:
+            resp = requests.get(f"{BACKEND_URL}/health", timeout=2)
+            if resp.status_code == 200:
+                data = resp.json()
+                if data.get("llm_ready"):
+                    return "🟢 Backend Ready", "#22C55E"
+                return "🟡 API Key Missing", "#EAB308"
+        except Exception:
+            pass
+    if GOOGLE_API_KEY:
+        return "🟢 Cloud RAG Ready", "#22C55E"
+    return "🟡 API Key Missing", "#EAB308"
 
 
 def send_feedback(query_text: str, rating: str) -> bool:

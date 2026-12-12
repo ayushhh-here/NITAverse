@@ -1,0 +1,4 @@
+# Optional local-only PyTorch embeddings for running backend/main.py & scripts/processor.py locally
+-r requirements.txt
+sentence-transformers>=2.6.0
+langchain-huggingface>=0.0.3
