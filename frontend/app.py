@@ -174,7 +174,7 @@ def format_source_link(raw_source: str) -> str:
         label = src.split("/")[-1] or src
         return f"[{label}]({src})"
 
-    filename = os.path.basename(src)
+    filename = src.replace("\\", "/").split("/")[-1]
     cleaned = re.sub(r"^https?___(www_)?nita_ac_in_?", "", filename)
     cleaned = re.sub(r"\.txt$", "", cleaned)
     label = cleaned.replace("_", " ").strip() or "Official NITA Portal"
