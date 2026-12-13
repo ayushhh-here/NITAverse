@@ -28,63 +28,72 @@ MODEL_CANDIDATES = [
 
 
 @st.cache_resource(show_spinner=False)
-def get_cloud_collection():
-    """Lazily build an in-memory ChromaDB collection from notice metadata for serverless Streamlit Cloud."""
-    import chromadb
+def get_cloud_retriever():
+    """Load the full compressed 4,796-doc knowledge base and build a fast TF-IDF retriever."""
+    import gzip
+    from sklearn.feature_extraction.text import TfidfVectorizer
 
-    metadata_path = os.path.join(
+    kb_path = os.path.join(
         os.path.dirname(os.path.dirname(__file__)),
-        "data", "processed", "pdfs", "pdf_metadata.json",
+        "data", "processed", "cloud_kb.json.gz",
     )
-    client = chromadb.EphemeralClient()
-    collection = client.get_or_create_collection("nita_cloud_docs")
-    if collection.count() == 0 and os.path.exists(metadata_path):
-        with open(metadata_path, "r", encoding="utf-8") as f:
-            records = json.load(f)[:1000]
-        docs = [
-            f"Title: {item.get('title', '')}\nDescription: {item.get('description', '')}"
-            for item in records
-            if item.get("title") or item.get("description")
-        ]
-        metas = [
-            {"source": item.get("url", "")}
-            for item in records
-            if item.get("title") or item.get("description")
-        ]
-        ids = [str(i) for i in range(len(docs))]
-        for i in range(0, len(docs), 250):
-            collection.add(
-                ids=ids[i : i + 250],
-                documents=docs[i : i + 250],
-                metadatas=metas[i : i + 250],
-            )
-    return collection
+    if not os.path.exists(kb_path):
+        return None, None, []
+
+    with gzip.open(kb_path, "rt", encoding="utf-8") as f:
+        raw_docs = json.load(f)
+
+    chunks = []
+    for item in raw_docs:
+        text = (item.get("page_content") or "").strip()
+        src = (item.get("metadata") or {}).get("source", "")
+        if not text:
+            continue
+        if len(text) <= 900:
+            chunks.append((text, src))
+        else:
+            step = 750
+            for start in range(0, len(text), step):
+                part = text[start : start + 900].strip()
+                if part:
+                    chunks.append((part, src))
+
+    texts = [c[0] for c in chunks]
+    vectorizer = TfidfVectorizer(ngram_range=(1, 2), sublinear_tf=True, max_features=60000)
+    matrix = vectorizer.fit_transform(texts)
+    return vectorizer, matrix, chunks
 
 
 def query_embedded_cloud(normalized_query: str, history: list[dict]) -> tuple[str, list[str]]:
-    """Run RAG directly inside Streamlit Cloud when no external FastAPI backend is configured."""
+    """Run RAG over the full compressed knowledge base inside Streamlit Cloud."""
     if not GOOGLE_API_KEY:
         return "Google Gemini API key is missing. Add GOOGLE_API_KEY in Streamlit Secrets or .env.", []
 
+    from sklearn.metrics.pairwise import cosine_similarity
     from langchain_google_genai import ChatGoogleGenerativeAI
     from langchain_core.prompts import ChatPromptTemplate
     from langchain_core.output_parsers import StrOutputParser
 
-    collection = get_cloud_collection()
+    vectorizer, matrix, chunks = get_cloud_retriever()
+    if vectorizer is None or not chunks:
+        return "Knowledge base archive (cloud_kb.json.gz) not found.", []
+
     search_query = normalized_query
     if history and len(normalized_query.split()) <= 6:
         prev_user = [t.get("content", "") for t in history if t.get("role") == "user"]
         if prev_user:
             search_query = f"{prev_user[-1]} {normalized_query}"
 
-    results = collection.query(query_texts=[search_query], n_results=8)
-    docs = results.get("documents", [[]])[0]
-    metas = results.get("metadatas", [[]])[0]
+    q_vec = vectorizer.transform([search_query])
+    scores = cosine_similarity(q_vec, matrix).ravel()
+    top_indices = scores.argsort()[::-1][:8]
+
+    docs = [chunks[i][0] for i in top_indices if scores[i] > 0]
+    sources = [chunks[i][1] for i in top_indices if scores[i] > 0 and chunks[i][1]]
     if not docs:
         return "I could not find relevant information in the official NIT Agartala records.", []
 
     context_text = "\n\n---\n\n".join(docs)
-    sources = [m.get("source", "") for m in metas if m and m.get("source")]
     history_text = "\n".join(
         f"{t.get('role', 'user').capitalize()}: {t.get('content', '')[:300]}"
         for t in history[-4:]
@@ -93,7 +102,7 @@ def query_embedded_cloud(normalized_query: str, history: list[dict]) -> tuple[st
     prompt_template = ChatPromptTemplate.from_template(
         """You are NITAverse, the official AI virtual assistant for NIT Agartala.
 Use the following retrieved context from official NIT Agartala records (and recent conversation history if relevant) to answer the user's question clearly and helpfully.
-Summarize all relevant details present in the context.
+Summarize all relevant details present in the context (such as faculty profiles, departments, programs, facilities, notices, or dates).
 Only say "I could not find relevant information in the official NIT Agartala records." if the context contains nothing related to the question at all.
 
 Recent Conversation:
