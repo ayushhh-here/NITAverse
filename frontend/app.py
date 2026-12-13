@@ -84,9 +84,22 @@ def query_embedded_cloud(normalized_query: str, history: list[dict]) -> tuple[st
         if prev_user:
             search_query = f"{prev_user[-1]} {normalized_query}"
 
+    abbr_map = {
+        "cse": "computer science engineering",
+        "ece": "electronics communication engineering",
+        "ee": "electrical engineering",
+        "me": "mechanical engineering",
+        "ce": "civil engineering",
+        "pe": "production engineering",
+        "hod": "head of department",
+    }
+    expanded_terms = [abbr_map[w] for w in re.findall(r"[a-zA-Z]+", search_query.lower()) if w in abbr_map]
+    if expanded_terms:
+        search_query = f"{search_query} {' '.join(expanded_terms)}"
+
     q_vec = vectorizer.transform([search_query])
     scores = cosine_similarity(q_vec, matrix).ravel()
-    top_indices = scores.argsort()[::-1][:8]
+    top_indices = scores.argsort()[::-1][:12]
 
     docs = [chunks[i][0] for i in top_indices if scores[i] > 0]
     sources = [chunks[i][1] for i in top_indices if scores[i] > 0 and chunks[i][1]]
