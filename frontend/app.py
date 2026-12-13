@@ -59,7 +59,13 @@ def get_cloud_retriever():
                     chunks.append((part, src))
 
     texts = [c[0] for c in chunks]
-    vectorizer = TfidfVectorizer(ngram_range=(1, 2), sublinear_tf=True, max_features=60000)
+    vectorizer = TfidfVectorizer(
+        ngram_range=(1, 2),
+        sublinear_tf=True,
+        stop_words="english",
+        max_df=0.25,
+        max_features=60000,
+    )
     matrix = vectorizer.fit_transform(texts)
     return vectorizer, matrix, chunks
 
@@ -135,7 +141,7 @@ Question: {question}"""
                 model=model_name,
                 google_api_key=GOOGLE_API_KEY,
                 max_retries=1,
-                timeout=20,
+                timeout=35,
             )
             chain = prompt_template | llm | StrOutputParser()
             answer = chain.invoke(
@@ -171,8 +177,9 @@ def format_source_link(raw_source: str) -> str:
     """Convert raw file paths or URLs into clean, clickable Markdown links."""
     src = raw_source.strip()
     if src.startswith("http://") or src.startswith("https://"):
+        safe_url = src.replace(" ", "%20")
         label = src.split("/")[-1] or src
-        return f"[{label}]({src})"
+        return f"[{label}]({safe_url})"
 
     filename = src.replace("\\", "/").split("/")[-1]
     cleaned = re.sub(r"^https?___(www_)?nita_ac_in_?", "", filename)

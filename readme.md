@@ -6,6 +6,8 @@
 
 > **A production-inspired campus RAG assistant built with FastAPI, LangChain, ChromaDB, Google Gemini, and Streamlit**
 
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-nitaverse.streamlit.app-38BDF8?style=for-the-badge&logo=streamlit&logoColor=white)](https://nitaverse.streamlit.app)
+
 <br/>
 
 </div>
